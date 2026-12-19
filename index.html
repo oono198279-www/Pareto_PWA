@@ -83,6 +83,24 @@ details.howto > summary { cursor:pointer; font-weight:800; }
 .modal-body{ padding:12px 14px; font-size:14px; line-height:1.55; }
 .modal-body code{ background:#f6f6f6; padding:1px 4px; border-radius:6px; }
 .modal-body ul{ margin:8px 0 0 18px; }
+  .panel, .labelItem { min-width:0; overflow-wrap:anywhere; }
+  textarea, .previewBox, input { max-width:100%; box-sizing:border-box; }
+  .previewWrap img { max-width:min(520px,100%); }
+  .copyHeading, .btnRow { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  .btnRow { margin-top:8px; }
+  .copyButton { min-height:40px; border:1px solid #365d82; background:#fff; color:#234c72;
+    border-radius:8px; font-weight:700; cursor:pointer; font-size:14px; }
+  #copyAll { background:#234c72; color:white; }
+  .copyButton:disabled { opacity:.55; cursor:default; }
+  .copyButton.done, #copyAll.done { background:#e4f6eb; color:#145c32; border-color:#43825a; }
+  .copyError { color:#a21c12; font-size:13px; margin-top:5px; }
+  .copyError:empty { display:none; }
+  @media(max-width:800px){
+    .layoutGrid, .howto-grid { grid-template-columns:minmax(0,1fr); }
+    .copyButton { min-height:44px; }
+    .labelGrid { grid-template-columns:1fr; }
+    figure { margin:6px; }
+  }
 </style>
 
   <link rel="manifest" href="manifest.json">
@@ -171,7 +189,12 @@ details.howto > summary { cursor:pointer; font-weight:800; }
 
 
 <div class="panel fullRow" style="margin-top:16px;">
-  <label>③ 生成結果（ここからコピーできます）</label>
+  <div class="copyHeading">
+    <strong>③ 生成結果</strong>
+    <button type="button" class="copyButton" id="copyAll" disabled>すべてコピー</button>
+  </div>
+  <div class="hint">すべてコピーは5枚を別々の画像としてHTML形式で書き込みます。貼り付け先で画像が欠ける場合は、1枚ずつコピーしてください。<br>
+    ✓ は書き込み成功を示します。履歴への保存は保証されません。</div>
   <div class="previewWrap">
     <div class="previewBox">
       <h3>パレート図</h3>
@@ -262,7 +285,82 @@ details.howto > summary { cursor:pointer; font-weight:800; }
   const copyHintLabelN = document.getElementById('copyHintLabelN');
   const copyHintLabelThr = document.getElementById('copyHintLabelThr');
   const copyHintLabel100 = document.getElementById('copyHintLabel100');
-// プレビュー操作（iPhone等でも見られるが、コピーは主にWindows想定）
+  const images = [previewChart, previewTable, previewLabelN, previewLabelThr, previewLabel100];
+  const copyAll = document.getElementById('copyAll');
+  let generation = 0;
+
+  // 生成済みPNGを再描画せず、そのままバイト列に戻す。
+  function pngBlob(image){
+    const binary = atob(image.src.split(',')[1]);
+    const bytes = new Uint8Array(binary.length);
+    for(let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return new Blob([bytes], {type:'image/png'});
+  }
+
+  function htmlBlob(){
+    const container = document.createElement('div');
+    for(const image of images){
+      const item = document.createElement('img');
+      item.src = image.src;
+      item.alt = image.alt;
+      container.append(item, document.createElement('br'));
+    }
+    return new Blob([container.innerHTML], {type:'text/html'});
+  }
+
+  function setupCopy(button, image){
+    const title = button.textContent;
+    const type = image ? 'image/png' : 'text/html';
+    const error = document.createElement('div');
+    error.className = 'copyError';
+    error.setAttribute('role','alert');
+    button.parentElement.after(error);
+    button.setAttribute('aria-live','polite');
+    function display(label, done = false){
+      button.textContent = label;
+      button.classList.toggle('done', done);
+      button.setAttribute('aria-label', image ? image.alt.replace('プレビュー','') + 'を' + label : label);
+    }
+    button.onclick = async () => {
+      const current = generation;
+      button.disabled = true;
+      display('コピー中…');
+      error.textContent = '';
+      try {
+        if(!navigator.clipboard?.write || !window.ClipboardItem ||
+           ClipboardItem.supports?.(type) === false) throw new Error('unsupported');
+        // Safariのユーザー操作が有効なうちに、最初のawaitで直接writeを呼ぶ。
+        const blob = image ? pngBlob(image) : htmlBlob();
+        await navigator.clipboard.write([new ClipboardItem({[type]:blob})]);
+        if(current === generation) display(image ? '✓ コピー済み' : '✓ すべてコピー済み（HTML）', true);
+      } catch {
+        if(current !== generation) return;
+        display(title);
+        error.textContent = image
+          ? 'コピーできませんでした。画像を右クリック・長押ししてコピーするか、保存してください。'
+          : '一括コピーできませんでした。各画像のコピーまたは右クリック・長押しをお試しください。';
+      } finally {
+        if(current === generation) button.disabled = false;
+      }
+    };
+    return ready => {
+      display(title);
+      error.textContent = '';
+      button.disabled = !ready;
+    };
+  }
+
+  const resetButtons = [setupCopy(copyAll), ...images.map(image => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'copyButton';
+    button.textContent = 'コピー';
+    image.nextElementSibling.prepend(button);
+    return setupCopy(button, image);
+  })];
+  resetButtons.forEach(reset => reset(false));
+
+  // プレビュー操作（iPhone等でも見られるが、コピーは主にWindows想定）
   function openInNewTab(dataUrl){
     if (!dataUrl) return;
     const w = window.open();
@@ -385,6 +483,8 @@ run.onclick = () => {
       drawTable(tableCv, view, th, tableTransparent);
 const chartURL = chartCv.toDataURL('image/png');
       const tableURL = tableCv.toDataURL('image/png');
+      generation++;
+      resetButtons.forEach(reset => reset(false));
       previewChart.src = chartURL;
       previewTable.src = tableURL;
 
@@ -406,6 +506,8 @@ const chartURL = chartCv.toDataURL('image/png');
     previewLabelN.src   = makeTextPng(`n = ${formatInt(totalForLabel)}個`, { fontSize: 18, align: 'right' });
     previewLabelThr.src = makeTextPng(thrLabelText, { fontSize: 18, color: '#d30000' });
     previewLabel100.src = makeTextPng('100%', { fontSize: 18 });
+
+    resetButtons.forEach(reset => reset(true));
 
     // ダウンロード用リンク（存在する場合のみセット）
     if (labelDlN)   { labelDlN.href = previewLabelN.src;     labelDlN.download = 'label_n.png'; }

@@ -1,5 +1,5 @@
 // simple offline-first cache for GitHub Pages
-const CACHE_NAME = 'pareto-pwa-v6';
+const CACHE_NAME = 'pareto-pwa-v7';
 const ASSETS = [
   './',
   './index.html',
@@ -23,7 +23,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.map(k => (k === CACHE_NAME) ? Promise.resolve() : caches.delete(k)));
+    await Promise.all(keys.map(k => (k === CACHE_NAME || !k.startsWith("pareto-pwa-")) ? Promise.resolve() : caches.delete(k)));
     self.clients.claim();
   })());
 });
