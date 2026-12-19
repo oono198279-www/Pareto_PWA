@@ -1,5 +1,5 @@
 // simple offline-first cache for GitHub Pages
-const CACHE_NAME = 'pareto-pwa-v7';
+const CACHE_NAME = 'pareto-pwa-v8';
 const ASSETS = [
   './',
   './index.html',

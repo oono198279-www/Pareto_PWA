@@ -174,7 +174,7 @@ details.howto > summary { cursor:pointer; font-weight:800; }
     <input type="number" id="th" min="50" max="100" step="1" value="80" /> %<br/><br/>
 
     線の太さ：
-    <input type="number" id="lineWidth" min="0.5" max="20" step="0.5" value="2" /> px<br/><br/>
+    <input type="number" id="lineWidth" min="0.5" max="20" step="0.5" value="10" /> px<br/><br/>
 
     ダウンロード保存： <label style="font-size:13px;"><input type="checkbox" id="downloadAlso" /> PNGをダウンロードして保存する</label><br/>
     n表示： <label style="font-size:13px;"><input type="checkbox" id="showNOnChart" /> パレート図右上に n=合計個数 を表示する</label><br/><br/>
@@ -595,10 +595,18 @@ const also = document.getElementById('downloadAlso').checked;
     g.fillStyle='#fff';
     g.fillRect(0,0,cv.width,cv.height);
 
-    // 余白
-    const HEADER_H = 80; // タイトル/n を置く帯
-    const pad = { l: 50, r: 70, t: 70 + HEADER_H, b: 90 };
+    // 標準幅540pxの一覧表見出し（20px）と同じ表示比率に近づける。
+    const em = cv.width * 0.0375;
+    const showLegend = document.getElementById('showLegend').checked;
+    const nText = document.getElementById('showNOnChart').checked
+      ? `n = ${formatInt(meta.total)}個` : '';
+    const pad = { l:50, r:70, t:150, b:showLegend ? 2 * em + 16 : 90 };
     const W = cv.width - pad.l - pad.r;
+    g.font = `bold ${em}px sans-serif`;
+    const nWidth = g.measureText(nText).width;
+    const titleWidth = g.measureText(meta.title).width;
+    const stacked = meta.title && nText && titleWidth + nWidth + em > W;
+    if (stacked) pad.t += 1.25 * em;
     const H = cv.height - pad.t - pad.b;
 
     // 横軸ラベル無し（設計どおり）
@@ -614,30 +622,21 @@ const also = document.getElementById('downloadAlso').checked;
       g.stroke();
     }
 
-    // タイトル
-    if (meta.title){
-      g.fillStyle = '#555';
-      g.font = '32px sans-serif';
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillText(meta.title, pad.l + W/2, HEADER_H * 0.45);
-    }
-
-    // 右上 n= 合計個数（表示/非表示トグル）
-    const showNOnChart = document.getElementById('showNOnChart')?.checked ?? false;
-    const showLegend = document.getElementById('showLegend')?.checked ?? false;
-    if (showNOnChart) {
+    // 短いタイトルは中央に置き、右側のn表示に近づいたら左に寄せる。
+    g.textBaseline = 'middle';
+    if (nText) {
       g.fillStyle = '#333';
-      g.font = '24px sans-serif';
       g.textAlign = 'right';
-      g.textBaseline = 'alphabetic';
-      g.fillText(`n = ${formatInt(meta.total)}個`, pad.l + W, HEADER_H * 0.55);
+      g.fillText(nText, pad.l + W, 65, W);
     }
-
-    // 右上 100%
-    g.fillStyle = '#666';
-    g.font = '20px sans-serif';
-    g.textAlign = 'right';
+    if (meta.title) {
+      const limit = nText && !stacked ? W - nWidth - em : W;
+      const x = pad.l + Math.min(W / 2, limit - Math.min(titleWidth, limit) / 2);
+      g.fillStyle = '#333';
+      g.textAlign = 'center';
+      if (titleWidth > limit) g.font = `bold ${em * limit / titleWidth}px sans-serif`;
+      g.fillText(meta.title, x, stacked ? 65 + 1.25 * em : 65, limit);
+    }
 
     // 棒（隙間なし）
     const n = data.length;
@@ -710,41 +709,35 @@ const also = document.getElementById('downloadAlso').checked;
       g.fill();
 }
 
-        if (showLegend) {
-// 凡例（下中央）
-    const legendY = pad.t + H + 55;
-    const cx = pad.l + W/2;
+    if (showLegend) {
+      const y = cv.height - em;
+      const box = 1.5 * em;
+      const line = 2.4 * em;
+      const gap = 0.45 * em;
+      g.font = `bold ${em}px sans-serif`;
+      g.textAlign = 'left';
+      g.textBaseline = 'middle';
+      const offset = box + gap + g.measureText('個数').width + 1.6 * em;
+      const x = (cv.width - offset - line - gap - g.measureText('累積比率').width) / 2;
+      g.fillStyle = '#ff0000';
+      g.strokeStyle = '#000';
+      g.fillRect(x, y - 0.35 * em, box, 0.7 * em);
+      g.strokeRect(x, y - 0.35 * em, box, 0.7 * em);
 
-    // 個数（赤の四角）
-    g.fillStyle = '#ff0000';
-    g.strokeStyle = '#000';
-    g.lineWidth = lineWidth;
-    g.fillRect(cx - 140, legendY - 14, 40, 20);
-    g.strokeRect(cx - 140, legendY - 14, 40, 20);
-    g.fillStyle = '#666';
-    g.font = '24px sans-serif';
-    g.textAlign = 'left';
-    g.textBaseline = 'middle';
-    g.fillText('個数', cx - 90, legendY - 4);
-
-    // 累積比率（黄色の線＋丸）
-    g.strokeStyle = '#f2b400';
-    g.lineWidth = lineWidth;
-    g.beginPath();
-    g.moveTo(cx + 40, legendY - 4);
-    g.lineTo(cx + 110, legendY - 4);
-    g.stroke();
-    g.fillStyle = '#f2b400';
-    g.beginPath();
-    g.arc(cx + 75, legendY - 4, markerRadius, 0, Math.PI*2);
-    g.fill();
-    g.fillStyle = '#666';
-    g.font = '24px sans-serif';
-    g.textAlign = 'left';
-    g.fillText('累積比率', cx + 125, legendY - 4);
+      const start = x + offset;
+      g.strokeStyle = g.fillStyle = '#f2b400';
+      g.beginPath();
+      g.moveTo(start, y);
+      g.lineTo(start + line, y);
+      g.stroke();
+      g.beginPath();
+      g.arc(start + line / 2, y, Math.max(markerRadius, em * 0.24), 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#333';
+      g.fillText('個数', x + box + gap, y);
+      g.fillText('累積比率', start + line + gap, y);
+    }
   }
-
-      }
 
 // 「太字」は環境依存なので、実質はフォントサイズ差で視認性を上げる
   function demonstratedFontWeight(_){ return '22px sans-serif'; }
